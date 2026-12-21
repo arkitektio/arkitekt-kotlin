@@ -367,21 +367,18 @@ internal val AgentEvent.isTerminal: Boolean
 // ---- Close codes -------------------------------------------------------------------------
 
 /**
- * The websocket close codes the agent gateway uses (`facade/codes.py`).
- *
- * These come from the SERVER, not from rekuest-next: that client's table
- * (`agents/transport/websocket.py`) predates 4004/4005 and still maps 3001 to "kicked", which
- * would make a mere heartbeat timeout stop the agent for good.
+ * The websocket close codes the agent gateway uses: rekuest-protocol's `close_codes`, the one
+ * table the server and every client share.
  */
 object AgentCloseCodes {
     const val HEARTBEAT_NOT_RESPONDED = 3001
     const val MESSAGE_IS_NOT_VALID_JSON = 3002
     const val MESSAGE_DOES_NOT_MATCH_SCHEMA = 3003
-    // Defined server-side but never emitted; a pre-registration frame closes 3003 instead.
     const val MESSAGE_RECEIVED_BEFORE_REGISTRATION = 3004
     const val AGENT_IS_BLOCKED = 4003
     const val AGENT_ALREADY_CONNECTED = 4004
     const val AGENT_REPLACED = 4005
+    const val REGISTRATION_REJECTED = 4006
 }
 
 enum class CloseAction {
@@ -418,7 +415,7 @@ fun classifyClose(code: Int?, registered: Boolean): CloseVerdict = when (code) {
                             "was never created, indistinguishably)"
             )
     AgentCloseCodes.MESSAGE_RECEIVED_BEFORE_REGISTRATION ->
-            CloseVerdict(CloseAction.STOP, "we sent a frame before registering")
+            CloseVerdict(CloseAction.RECONNECT, "the server wants us to register anew")
 
     AgentCloseCodes.AGENT_IS_BLOCKED ->
             CloseVerdict(CloseAction.STOP, "this agent is blocked; an operator has to unblock it")
@@ -434,6 +431,9 @@ fun classifyClose(code: Int?, registered: Boolean): CloseVerdict = when (code) {
     // in a loop. Stop and let a human decide.
     AgentCloseCodes.AGENT_REPLACED ->
             CloseVerdict(CloseAction.STOP, "another connection took over this agent")
+
+    AgentCloseCodes.REGISTRATION_REJECTED ->
+            CloseVerdict(CloseAction.STOP, "the server refused what this agent declares")
 
     else ->
             if (registered) CloseVerdict(CloseAction.RECONNECT, "the connection dropped")

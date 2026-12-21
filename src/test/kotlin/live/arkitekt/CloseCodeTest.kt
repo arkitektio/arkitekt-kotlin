@@ -7,9 +7,8 @@ import kotlin.test.assertEquals
  * What the agent does when the socket closes.
  *
  * This is pure logic and it is the part that, wrong, does real damage: classifying `AGENT_REPLACED`
- * as transient makes two instances displace each other in a loop forever. The numbers come from the
- * server (`facade/codes.py`), deliberately NOT from rekuest-next, whose own table predates 4004 and
- * 4005 and still reads 3001 as "kicked".
+ * as transient makes two instances displace each other in a loop forever. The numbers are
+ * rekuest-protocol's `close_codes`.
  */
 class CloseCodeTest {
 
@@ -51,7 +50,15 @@ class CloseCodeTest {
         // Re-sending whatever the server could not accept cannot help.
         assertEquals(CloseAction.STOP, action(AgentCloseCodes.MESSAGE_IS_NOT_VALID_JSON))
         assertEquals(CloseAction.STOP, action(AgentCloseCodes.MESSAGE_DOES_NOT_MATCH_SCHEMA))
-        assertEquals(CloseAction.STOP, action(AgentCloseCodes.MESSAGE_RECEIVED_BEFORE_REGISTRATION))
+        assertEquals(CloseAction.STOP, action(AgentCloseCodes.REGISTRATION_REJECTED))
+    }
+
+    @Test
+    fun `a frame before registration is mended by a new one`() {
+        assertEquals(
+                CloseAction.RECONNECT,
+                action(AgentCloseCodes.MESSAGE_RECEIVED_BEFORE_REGISTRATION)
+        )
     }
 
     @Test
@@ -83,7 +90,8 @@ class CloseCodeTest {
                 AgentCloseCodes.MESSAGE_RECEIVED_BEFORE_REGISTRATION,
                 AgentCloseCodes.AGENT_IS_BLOCKED,
                 AgentCloseCodes.AGENT_ALREADY_CONNECTED,
-                AgentCloseCodes.AGENT_REPLACED
+                AgentCloseCodes.AGENT_REPLACED,
+                AgentCloseCodes.REGISTRATION_REJECTED
         )
         // 3003 in particular is overloaded across a wire-format bug, a bad token and a missing
         // agent record, so the human-readable half is the only thing a user can act on.
